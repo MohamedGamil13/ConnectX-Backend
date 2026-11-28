@@ -1,6 +1,11 @@
 const TaskSubmission = require('../models/TaskSubmission');
 const User = require('../models/User');
 const Session = require('../models/Session');
+const {
+  cloudinaryEnabled,
+  uploadBufferToCloudinary,
+  writeBufferToDisk,
+} = require('../config/cloudinary');
 
 // POST /api/tasks/:sessionId/submit  (all roles)
 exports.submitTask = async (req, res) => {
@@ -14,12 +19,30 @@ exports.submitTask = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Session not found' });
     }
 
+    // --- Persist the file (Cloudinary or disk fallback) ---
+    let fileUrl = '';
+    let filename = '';
+
+    if (cloudinaryEnabled()) {
+      fileUrl = await uploadBufferToCloudinary(
+        req.file.buffer,
+        req.file.originalname,
+        'connectx/tasks'
+      );
+      filename = require('path').basename(fileUrl);
+    } else {
+      const { filename: fn } = writeBufferToDisk(req.file.buffer, req.file.originalname, 'tasks');
+      filename = fn;
+      fileUrl = `/uploads/tasks/${fn}`;
+    }
+
     // Upsert — allow re-submission
     const submission = await TaskSubmission.findOneAndUpdate(
       { sessionId: req.params.sessionId, submittedBy: req.user._id },
       {
-        filename: req.file.filename,
+        filename,
         originalName: req.file.originalname,
+        fileUrl,
         size: req.file.size,
         grade: null,
         gradedBy: null,

@@ -12,8 +12,9 @@ const taskSubmissionSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
-    filename: { type: String, required: true },     // stored filename on disk
+    filename: { type: String, default: '' },        // stored filename on disk (empty when using Cloudinary)
     originalName: { type: String, required: true }, // original upload filename
+    fileUrl: { type: String, default: '' },          // Cloudinary secure_url (or /uploads local path)
     size: { type: Number },
     // grading
     grade: { type: Number, default: null },

@@ -3,6 +3,21 @@ const Material = require('../models/Material');
 const Session = require('../models/Session');
 const User = require('../models/User');
 const { notifyAdminsOfPendingUpload } = require('../config/mailer');
+const {
+  cloudinaryEnabled,
+  uploadBufferToCloudinary,
+  writeBufferToDisk,
+} = require('../config/cloudinary');
+
+// Determine which Cloudinary folder to use based on content type
+function cloudinaryFolder(contentType) {
+  return contentType === 'interactive' ? 'connectx/html' : 'connectx/materials';
+}
+
+// Determine which local subfolder to use based on content type
+function localSubfolder(contentType) {
+  return contentType === 'interactive' ? 'html' : 'materials';
+}
 
 // POST /api/materials
 // Admin → approved immediately; Team Lead → pending + Gmail notification
@@ -22,13 +37,33 @@ exports.uploadMaterial = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Session not found' });
     }
 
+    // --- Persist the file (Cloudinary or disk fallback) ---
+    let fileUrl = '';
+    let filename = '';
+
+    if (cloudinaryEnabled()) {
+      fileUrl = await uploadBufferToCloudinary(
+        req.file.buffer,
+        req.file.originalname,
+        cloudinaryFolder(contentType)
+      );
+      filename = path.basename(fileUrl); // last segment of the CDN URL
+    } else {
+      const sub = localSubfolder(contentType);
+      const { filename: fn } = writeBufferToDisk(req.file.buffer, req.file.originalname, sub);
+      filename = fn;
+      // Build a relative URL the client can resolve against the API origin
+      fileUrl = `/uploads/${sub}/${fn}`;
+    }
+
     const isAdmin = req.user.role === 'admin';
     const status = isAdmin ? 'approved' : 'pending';
 
     const material = await Material.create({
       sessionId,
-      filename: req.file.filename,
+      filename,
       originalName: req.file.originalname,
+      fileUrl,
       mimetype: req.file.mimetype,
       size: req.file.size,
       contentType,
@@ -92,6 +127,55 @@ exports.getPendingMaterials = async (req, res) => {
       .sort({ createdAt: -1 });
 
     res.json({ success: true, data: materials });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// GET /api/materials/proxy/:id  (authenticated)
+// Fetches HTML explainer content and re-serves it with text/html so the
+// sandboxed iframe renders it correctly even when Cloudinary returns text/plain.
+exports.proxyHtml = async (req, res) => {
+  try {
+    const material = await Material.findById(req.params.id);
+    if (!material || material.contentType !== 'interactive') {
+      return res.status(404).json({ success: false, message: 'HTML explainer not found' });
+    }
+    if (material.status !== 'approved') {
+      return res.status(403).json({ success: false, message: 'Material not approved' });
+    }
+
+    const url = material.fileUrl;
+    if (!url) return res.status(404).json({ success: false, message: 'No file URL recorded' });
+
+    // If it's a local /uploads path, serve the file directly
+    if (url.startsWith('/uploads/')) {
+      const fs = require('fs');
+      const pathMod = require('path');
+      const localPath = pathMod.join(__dirname, '../../', url);
+      if (!fs.existsSync(localPath)) {
+        return res.status(404).json({ success: false, message: 'File not found on disk' });
+      }
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.sendFile(localPath);
+    }
+
+    // Remote URL (Cloudinary) — fetch and re-stream with correct MIME type
+    const { get: httpsGet } = require('https');
+    const { get: httpGet } = require('http');
+    const fetcher = url.startsWith('https') ? httpsGet : httpGet;
+
+    fetcher(url, (upstream) => {
+      if (upstream.statusCode >= 400) {
+        upstream.resume();
+        return res.status(502).json({ success: false, message: 'Failed to fetch HTML from CDN' });
+      }
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+      upstream.pipe(res);
+    }).on('error', (err) => {
+      res.status(502).json({ success: false, message: err.message });
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

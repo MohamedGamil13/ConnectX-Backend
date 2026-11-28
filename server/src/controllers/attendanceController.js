@@ -57,7 +57,8 @@ exports.importAttendance = async (req, res) => {
     let workbook;
 
     if (req.file) {
-      workbook = xlsx.readFile(req.file.path);
+      // req.file.buffer is always populated because multer uses memoryStorage
+      workbook = xlsx.read(req.file.buffer, { type: 'buffer' });
     } else if (req.body.sheetsUrl) {
       const url = req.body.sheetsUrl.trim();
       const rawData = await fetchUrl(url);

@@ -7,8 +7,9 @@ const materialSchema = new mongoose.Schema(
       ref: 'Session',
       required: true,
     },
-    filename: { type: String, required: true },       // stored filename on disk
+    filename: { type: String, default: '' },           // stored filename on disk (empty when using Cloudinary)
     originalName: { type: String, required: true },   // original upload filename
+    fileUrl: { type: String, default: '' },            // Cloudinary secure_url (or /uploads local path)
     mimetype: { type: String },
     size: { type: Number },
     // 'material' = downloadable doc/ppt/pdf/zip; 'interactive' = html explainer

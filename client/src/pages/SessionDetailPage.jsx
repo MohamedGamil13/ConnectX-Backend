@@ -318,8 +318,10 @@ export default function SessionDetailPage() {
                     </button>
                   ) : (
                     <a
-                      href={`/uploads/materials/${item.filename}`}
+                      href={item.fileUrl || `/uploads/materials/${item.filename}`}
                       download={item.originalName}
+                      target="_blank"
+                      rel="noreferrer"
                       className="inline-flex items-center gap-2 border border-border bg-transparent text-text-primary px-4 py-2 text-[13px] font-medium hover:border-primary transition-colors shrink-0 self-start sm:self-auto"
                     >
                       <Download className="w-4 h-4" />
@@ -361,7 +363,7 @@ export default function SessionDetailPage() {
                 <iframe
                   title="Interactive Session Explainer"
                   sandbox="allow-scripts allow-same-origin"
-                  src={`/uploads/html/${interactiveHtml.filename}`}
+                  src={`/api/materials/proxy/${interactiveHtml._id}`}
                   className="w-full h-[500px] bg-background border-0"
                 />
               ) : (
@@ -497,8 +499,10 @@ export default function SessionDetailPage() {
                             </td>
                             <td className="py-3 px-4">
                               <a
-                                href={`/uploads/tasks/${sub.filename}`}
+                                href={sub.fileUrl || `/uploads/tasks/${sub.filename}`}
                                 download={sub.originalName}
+                                target="_blank"
+                                rel="noreferrer"
                                 className="inline-flex items-center gap-1.5 text-primary hover:underline font-mono text-[12px]"
                               >
                                 <Download className="w-3.5 h-3.5" />
