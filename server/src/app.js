@@ -3,6 +3,7 @@ const path = require('path');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
+const connectDB = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const roadmapRoutes = require('./routes/roadmapRoutes');
 const sessionRoutes = require('./routes/sessionRoutes');
@@ -12,6 +13,14 @@ const submissionRoutes = require('./routes/submissionRoutes');
 const attendanceRoutes = require('./routes/attendanceRoutes');
 const scoreRoutes = require('./routes/scoreRoutes');
 const userRoutes = require('./routes/userRoutes');
+
+// Initialise DB connection at module load time (safe for both serverless
+// cold-starts and long-running local dev).  Mongoose caches the connection
+// internally, so calling connectDB() multiple times is a no-op after the
+// first successful connect.
+if (process.env.MONGO_URI) {
+  connectDB().catch((err) => console.error('MongoDB connection error:', err));
+}
 
 const app = express();
 
