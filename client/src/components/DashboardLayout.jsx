@@ -1,12 +1,29 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Map, Terminal, ShieldCheck, LogOut, Menu, X } from 'lucide-react';
+import { Map, Terminal, ShieldCheck, Upload, LogOut, Menu, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function DashboardLayout({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [liveScores, setLiveScores] = useState(null);
   const navigate = useNavigate();
-  const { user, logout, isAdmin } = useAuth();
+  const { user, logout, authFetch, isAdmin, isAdminOrLead } = useAuth();
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    authFetch('/api/scores/me')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (!cancelled && payload?.data?.scores) {
+          setLiveScores(payload.data.scores);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user, authFetch]);
 
   const handleLogout = () => {
     logout();
@@ -22,11 +39,12 @@ export default function DashboardLayout({ children }) {
         .toUpperCase()
     : 'CX';
 
-  const scores = user?.scores || { attendance: 0, tasks: 0, interactivity: 0, total: 0 };
+  const scores = liveScores || user?.scores || { attendance: 0, tasks: 0, interactivity: 0, total: 0 };
 
   const navItems = [
     { to: '/roadmap', label: 'Roadmap', icon: Map },
     { to: '/sessions', label: 'Sessions', icon: Terminal },
+    ...(isAdminOrLead ? [{ to: '/upload', label: 'Upload', icon: Upload }] : []),
     ...(isAdmin ? [{ to: '/admin/scores', label: 'Admin', icon: ShieldCheck }] : []),
   ];
 
