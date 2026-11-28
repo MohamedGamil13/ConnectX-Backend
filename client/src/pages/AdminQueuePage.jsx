@@ -3,6 +3,7 @@ import { Download, Upload } from 'lucide-react';
 import DashboardLayout from '../components/DashboardLayout';
 import { useAuth } from '../context/AuthContext';
 import { mockPendingApprovals } from '../data/mockData';
+import { buildFileUrl } from '../utils/api';
 
 export default function AdminQueuePage() {
   const { authFetch } = useAuth();
@@ -179,10 +180,11 @@ export default function AdminQueuePage() {
                   item.originalName?.split('.').pop()?.toUpperCase() ||
                   'FILE';
                 const uploader = item.uploadedBy?.name || item.uploaderName || 'Team Lead';
-                const previewHref =
-                  item.contentType === 'interactive'
-                    ? `/uploads/html/${item.filename}`
-                    : `/uploads/materials/${item.filename}`;
+                const previewHref = buildFileUrl(
+                  item.fileUrl,
+                  item.filename,
+                  item.contentType === 'interactive' ? 'html' : 'materials'
+                );
 
                 return (
                   <div

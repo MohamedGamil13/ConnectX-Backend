@@ -4,11 +4,12 @@ import { Upload, Download, Maximize2, Minimize2, FileArchive, Lock, CheckCircle2
 import DashboardLayout from '../components/DashboardLayout';
 import { useAuth } from '../context/AuthContext';
 import { mockInteractiveHtml, mockMaterials, mockSessions } from '../data/mockData';
+import { buildApiUrl, buildFileUrl } from '../utils/api';
 
 export default function SessionDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { authFetch, isAdmin, isAdminOrLead } = useAuth();
+  const { authFetch, isAdmin, isAdminOrLead, token } = useAuth();
 
   const [session, setSession] = useState(null);
   const [lockedError, setLockedError] = useState('');
@@ -318,7 +319,7 @@ export default function SessionDetailPage() {
                     </button>
                   ) : (
                     <a
-                      href={item.fileUrl || `/uploads/materials/${item.filename}`}
+                      href={buildFileUrl(item.fileUrl, item.filename, 'materials')}
                       download={item.originalName}
                       target="_blank"
                       rel="noreferrer"
@@ -363,7 +364,7 @@ export default function SessionDetailPage() {
                 <iframe
                   title="Interactive Session Explainer"
                   sandbox="allow-scripts allow-same-origin"
-                  src={`/api/materials/proxy/${interactiveHtml._id}`}
+                  src={`${buildApiUrl(`/api/materials/proxy/${interactiveHtml._id}`)}${token ? `?token=${encodeURIComponent(token)}` : ''}`}
                   className="w-full h-[500px] bg-background border-0"
                 />
               ) : (
@@ -499,7 +500,7 @@ export default function SessionDetailPage() {
                             </td>
                             <td className="py-3 px-4">
                               <a
-                                href={sub.fileUrl || `/uploads/tasks/${sub.filename}`}
+                                href={buildFileUrl(sub.fileUrl, sub.filename, 'tasks')}
                                 download={sub.originalName}
                                 target="_blank"
                                 rel="noreferrer"

@@ -1,8 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { buildApiUrl } from '../utils/api';
 
 const AuthContext = createContext(null);
-
-const API_BASE = '/api';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -17,7 +16,7 @@ export function AuthProvider({ children }) {
       return;
     }
 
-    fetch(`${API_BASE}/auth/me`, {
+    fetch(buildApiUrl('/auth/me'), {
       headers: { Authorization: `Bearer ${stored}` },
     })
       .then((res) => {
@@ -37,7 +36,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async (email, password) => {
-    const res = await fetch(`${API_BASE}/auth/login`, {
+    const res = await fetch(buildApiUrl('/auth/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
@@ -60,7 +59,8 @@ export function AuthProvider({ children }) {
 
   const authFetch = useCallback(
     async (url, options = {}) => {
-      const res = await fetch(url, {
+      const fullUrl = buildApiUrl(url);
+      const res = await fetch(fullUrl, {
         ...options,
         headers: {
           ...(options.headers || {}),
