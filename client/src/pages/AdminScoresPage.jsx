@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LockOpen, Upload } from 'lucide-react';
+import { LockOpen, Upload, CalendarCheck2 } from 'lucide-react';
 import DashboardLayout from '../components/DashboardLayout';
+import MemberSessionAccessModal from '../components/MemberSessionAccessModal';
 import { useAuth } from '../context/AuthContext';
 import { mockAdminScores } from '../data/mockData';
 
@@ -9,6 +10,9 @@ export default function AdminScoresPage() {
   const navigate = useNavigate();
   const { authFetch } = useAuth();
   const [rows, setRows] = useState([]);
+  const [sessions, setSessions] = useState([]);
+  const [attendanceByUser, setAttendanceByUser] = useState({});
+  const [selectedMemberId, setSelectedMemberId] = useState(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [toast, setToast] = useState('');
 
@@ -19,9 +23,10 @@ export default function AdminScoresPage() {
 
   const fetchScoresAndPending = useCallback(async () => {
     try {
-      const [scoresRes, pendingRes] = await Promise.all([
+      const [scoresRes, pendingRes, matrixRes] = await Promise.all([
         authFetch('/api/scores/all'),
         authFetch('/api/materials/pending'),
+        authFetch('/api/attendance/matrix'),
       ]);
       if (!scoresRes.ok) throw new Error('Failed to fetch scores');
       const scoresData = await scoresRes.json();
@@ -30,6 +35,15 @@ export default function AdminScoresPage() {
       if (pendingRes.ok) {
         const pendingData = await pendingRes.json();
         setPendingCount((pendingData.data || []).length);
+      }
+      if (matrixRes.ok) {
+        const matrixData = await matrixRes.json();
+        setSessions(matrixData.data?.sessions || []);
+        const attMap = {};
+        (matrixData.data?.members || []).forEach((m) => {
+          attMap[m._id] = m.attendanceBySession || {};
+        });
+        setAttendanceByUser(attMap);
       }
     } catch {
       setRows(
@@ -136,6 +150,15 @@ export default function AdminScoresPage() {
 
             <button
               type="button"
+              onClick={() => navigate('/admin/attendance')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-surface text-text-primary border border-border text-[13px] font-medium hover:border-emerald transition-colors"
+            >
+              <CalendarCheck2 className="w-4 h-4" />
+              <span>Attendance Matrix</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => navigate('/admin/queue')}
               className="inline-flex items-center gap-2 px-5 py-2.5 bg-surface text-text-primary border border-border text-[13px] font-medium hover:border-primary transition-colors"
             >
@@ -183,7 +206,16 @@ export default function AdminScoresPage() {
                   row.total ?? (row.attendance || 0) + (row.tasks || 0) + (row.interactivity || 0);
                 return (
                   <tr key={row._id} className="hover:bg-surface-high transition-colors">
-                    <td className="py-4 px-6 text-[14px] text-text-primary">{row.name}</td>
+                    <td className="py-4 px-6 text-[14px] text-text-primary">
+                      <button
+                        type="button"
+                        onClick={() => !row.isMock && setSelectedMemberId(row._id)}
+                        className="text-left hover:text-emerald transition-colors"
+                        title="Click to manage member session unlocks"
+                      >
+                        {row.name}
+                      </button>
+                    </td>
                     <td className="py-4 px-6">
                       <span
                         className={`inline-block px-2 py-0.5 bg-background border text-[12px] ${roleBadgeClass(
@@ -230,6 +262,28 @@ export default function AdminScoresPage() {
             </tbody>
           </table>
         </div>
+
+        {selectedMemberId && (
+          <MemberSessionAccessModal
+            member={(() => {
+              const found = rows.find((r) => r._id === selectedMemberId);
+              if (!found) return null;
+              return {
+                ...found,
+                attendanceBySession: attendanceByUser[found._id] || {},
+              };
+            })()}
+            sessions={sessions}
+            onClose={() => setSelectedMemberId(null)}
+            onUnlockedChange={(memberId, updatedUnlocked) => {
+              setRows((prev) =>
+                prev.map((r) =>
+                  r._id === memberId ? { ...r, unlockedSessions: updatedUnlocked } : r
+                )
+              );
+            }}
+          />
+        )}
 
         {toast && (
           <div className="fixed bottom-6 right-6 px-6 py-4 bg-surface border border-primary text-text-primary text-[14px] z-50">

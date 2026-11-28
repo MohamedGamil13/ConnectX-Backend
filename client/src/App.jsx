@@ -8,6 +8,7 @@ import SessionDetailPage from './pages/SessionDetailPage';
 import UploadContentPage from './pages/UploadContentPage';
 import AdminScoresPage from './pages/AdminScoresPage';
 import AdminQueuePage from './pages/AdminQueuePage';
+import AdminAttendancePage from './pages/AdminAttendancePage';
 
 export default function App() {
   return (
@@ -68,6 +69,14 @@ export default function App() {
             element={
               <ProtectedRoute requireAdmin>
                 <AdminQueuePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/attendance"
+            element={
+              <ProtectedRoute requireAdmin>
+                <AdminAttendancePage />
               </ProtectedRoute>
             }
           />
