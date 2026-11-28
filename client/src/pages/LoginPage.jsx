@@ -1,25 +1,33 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const { login, user } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  // Already logged in
+  if (user) {
+    navigate('/roadmap', { replace: true });
+  }
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
-    setStatus('');
+    setError('');
 
-    setTimeout(() => {
+    try {
+      await login(email.trim(), password);
+      navigate('/roadmap');
+    } catch (err) {
+      setError(err.message || 'Invalid credentials');
+    } finally {
       setLoading(false);
-      setStatus('Session verified. Redirecting...');
-      setTimeout(() => {
-        navigate('/roadmap');
-      }, 300);
-    }, 400);
+    }
   };
 
   return (
@@ -67,6 +75,12 @@ export default function LoginPage() {
             />
           </div>
 
+          {error && (
+            <p className="text-[12px] text-red-400 font-medium border border-red-400/30 bg-red-900/10 px-3 py-2">
+              {error}
+            </p>
+          )}
+
           <button
             type="submit"
             disabled={loading}
@@ -75,9 +89,14 @@ export default function LoginPage() {
             {loading ? 'Authenticating...' : 'Sign In'}
           </button>
 
-          {status && (
-            <p className="text-[12px] text-emerald text-center font-medium">{status}</p>
-          )}
+          {/* Demo credentials hint */}
+          <div className="border border-border bg-surface p-3 flex flex-col gap-1">
+            <p className="font-mono text-[11px] text-text-muted uppercase tracking-widest mb-1">Demo Credentials</p>
+            <p className="font-mono text-[12px] text-text-muted">Admin: admin1@connectx.dev</p>
+            <p className="font-mono text-[12px] text-text-muted">Lead: lead@connectx.dev</p>
+            <p className="font-mono text-[12px] text-text-muted">Member: member1@connectx.dev</p>
+            <p className="font-mono text-[12px] text-locked">Password: Password123!</p>
+          </div>
         </form>
       </div>
     </main>
