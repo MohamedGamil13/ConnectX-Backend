@@ -1,66 +1,219 @@
 require('dotenv').config();
-const mongoose = require('mongoose');
 const connectDB = require('./src/config/db');
 const User = require('./src/models/User');
 const Session = require('./src/models/Session');
 const RoadmapNode = require('./src/models/RoadmapNode');
+const Material = require('./src/models/Material');
+const Attendance = require('./src/models/Attendance');
+const TaskSubmission = require('./src/models/TaskSubmission');
+const InteractivityLog = require('./src/models/InteractivityLog');
+
+const DEFAULT_PASSWORD = 'Password123!';
+const DEFAULT_SCORES = { attendance: 0, tasks: 0, interactivity: 0 };
 
 const SEED_USERS = [
-  {
-    name: 'Youssef Hassan',
-    email: 'admin1@connectx.dev',
-    password: 'Password123!',
-    role: 'admin',
-    highestAttendedSession: 4,
-    scores: { attendance: 35, tasks: 45, interactivity: 10 },
-  },
-  {
-    name: 'Salma El-Sayed',
-    email: 'admin2@connectx.dev',
-    password: 'Password123!',
-    role: 'admin',
-    highestAttendedSession: 4,
-    scores: { attendance: 35, tasks: 40, interactivity: 20 },
-  },
+  // Admins (3)
   {
     name: 'Mohamed Gamil',
-    email: 'admin3@connectx.dev',
-    password: 'Password123!',
+    email: 'mohamed.gamil.khalaf1@gmail.com',
+    password: DEFAULT_PASSWORD,
     role: 'admin',
-    highestAttendedSession: 4,
-    scores: { attendance: 35, tasks: 45, interactivity: 20 },
-  },
-  {
-    name: 'Omar Abdelrahman',
-    email: 'lead@connectx.dev',
-    password: 'Password123!',
-    role: 'team_lead',
-    highestAttendedSession: 3,
-    scores: { attendance: 30, tasks: 45, interactivity: 10 },
-  },
-  {
-    name: 'Karim Mansour',
-    email: 'member1@connectx.dev',
-    password: 'Password123!',
-    role: 'member',
-    highestAttendedSession: 2,
-    scores: { attendance: 30, tasks: 35, interactivity: 10 },
-  },
-  {
-    name: 'Mariam Adel',
-    email: 'member2@connectx.dev',
-    password: 'Password123!',
-    role: 'member',
-    highestAttendedSession: 2,
-    scores: { attendance: 25, tasks: 40, interactivity: 5 },
-  },
-  {
-    name: 'Ziad Mostafa',
-    email: 'member3@connectx.dev',
-    password: 'Password123!',
-    role: 'member',
     highestAttendedSession: 1,
-    scores: { attendance: 20, tasks: 30, interactivity: 10 },
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Youssif Ragheb',
+    email: 'youssifragheb838@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'admin',
+    highestAttendedSession: 1,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Omar Bahey',
+    email: 'omar.bahey@hotmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'admin',
+    highestAttendedSession: 1,
+    scores: { ...DEFAULT_SCORES },
+  },
+
+  // Members (22)
+  {
+    name: 'Joudy Tamer Abdelhameed',
+    email: 'joudyytamer@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Yousef Ali',
+    email: 'youssef2006ali@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Mostafa Ismail Mostafa',
+    email: 'mostafa.ismail@connectx.dev',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Yassin Ehab Mohamed',
+    email: 'yehab788@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Amr Mohammed Rashad',
+    email: 'amr.mohammed.cyber@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Mohamed Youssef',
+    email: 'mohamedelkayaly2000@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Ahmed Ayman Mohamed',
+    email: 'ahmed.ayman@connectx.dev',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Ehab Ahmed Owais',
+    email: 'ehabahmedowais@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Myram Mansour Mahjoub',
+    email: 'maramalmahel060@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Thomas Yacoub Adly',
+    email: 'thomasxv50@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Abdelrahman Mohamed Talat',
+    email: 'abdelrahman.talat.98@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Malak Ahmed Goher',
+    email: 'malak.goher2008@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'انس احمد عقل',
+    email: 'anasakl2007@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Abdelrahman Mounir Eltaly',
+    email: 'abdelrahmanmounir07@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Moaaz Tarek Abdelwahab',
+    email: 'badrmoaaz965@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Abdullah Ail Ramadan',
+    email: 'abdallahramadanali8899@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'SeifAllah Mohamed Mostafa',
+    email: 'seifmohamedd0@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Nouraddin Mohamed Ali',
+    email: 'noureldeennada07@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Eslam Amr Mosaad',
+    email: 'eslamthabt110@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Toqa Esam Amir',
+    email: 'toqaesso@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Ahmed Tharwat Mohammed',
+    email: 'ahmed_tharwat_@outlook.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
+  },
+  {
+    name: 'Saif Eldin Yasser',
+    email: 'ultimatecreeper1@gmail.com',
+    password: DEFAULT_PASSWORD,
+    role: 'member',
+    highestAttendedSession: 0,
+    scores: { ...DEFAULT_SCORES },
   },
 ];
 
@@ -206,9 +359,15 @@ const SEED_ROADMAP_NODES = [
 ];
 
 async function seedDatabase() {
-  await User.deleteMany({});
-  await Session.deleteMany({});
-  await RoadmapNode.deleteMany({});
+  await Promise.all([
+    User.deleteMany({}),
+    Session.deleteMany({}),
+    RoadmapNode.deleteMany({}),
+    Material.deleteMany({}),
+    Attendance.deleteMany({}),
+    TaskSubmission.deleteMany({}),
+    InteractivityLog.deleteMany({}),
+  ]);
 
   const createdUsers = [];
   for (const userData of SEED_USERS) {
@@ -221,7 +380,9 @@ async function seedDatabase() {
   const createdNodes = await RoadmapNode.insertMany(SEED_ROADMAP_NODES);
 
   return {
-    users: createdUsers.length,
+    admins: createdUsers.filter((u) => u.role === 'admin').length,
+    members: createdUsers.filter((u) => u.role === 'member').length,
+    totalUsers: createdUsers.length,
     sessions: createdSessions.length,
     roadmapNodes: createdNodes.length,
   };
