@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
@@ -12,7 +12,7 @@ export default function LoginPage() {
 
   // Already logged in
   if (user) {
-    navigate('/roadmap', { replace: true });
+    return <Navigate to="/roadmap" replace />;
   }
 
   const handleSubmit = async (e) => {
@@ -88,15 +88,6 @@ export default function LoginPage() {
           >
             {loading ? 'Authenticating...' : 'Sign In'}
           </button>
-
-          {/* Demo credentials hint */}
-          <div className="border border-border bg-surface p-3 flex flex-col gap-1">
-            <p className="font-mono text-[11px] text-text-muted uppercase tracking-widest mb-1">Demo Credentials</p>
-            <p className="font-mono text-[12px] text-text-muted">Admin: admin1@connectx.dev</p>
-            <p className="font-mono text-[12px] text-text-muted">Lead: lead@connectx.dev</p>
-            <p className="font-mono text-[12px] text-text-muted">Member: member1@connectx.dev</p>
-            <p className="font-mono text-[12px] text-locked">Password: Password123!</p>
-          </div>
         </form>
       </div>
     </main>
