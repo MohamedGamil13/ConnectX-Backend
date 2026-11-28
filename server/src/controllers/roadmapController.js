@@ -9,7 +9,8 @@ const User = require('../models/User');
 const getRoadmap = async (req, res, next) => {
   try {
     const nodes = await RoadmapNode.find().sort({ rootCategory: 1, order: 1 });
-    const highest = req.user.highestAttendedSession || 0;
+    const isStaff = req.user.role === 'admin' || req.user.role === 'team_lead';
+    const highest = isStaff ? 13 : req.user.highestAttendedSession || 0;
 
     const nodesWithStatus = nodes.map((node) => ({
       _id: node._id,
@@ -18,7 +19,7 @@ const getRoadmap = async (req, res, next) => {
       rootCategory: node.rootCategory,
       sessionNumber: node.sessionNumber,
       order: node.order,
-      status: node.sessionNumber <= highest ? 'completed' : 'locked',
+      status: isStaff || node.sessionNumber <= highest ? 'completed' : 'locked',
     }));
 
     // Group by rootCategory

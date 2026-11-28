@@ -30,6 +30,7 @@ const userSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    unlockedSessions: [{ type: Number }],
     scores: {
       attendance: { type: Number, default: 0 },
       tasks: { type: Number, default: 0 },
