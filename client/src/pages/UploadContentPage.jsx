@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -9,6 +9,8 @@ import {
   Upload,
 } from 'lucide-react';
 import DashboardLayout from '../components/DashboardLayout';
+import { useAuth } from '../context/AuthContext';
+import { mockSessions } from '../data/mockData';
 
 const AVAILABLE_NODES = [
   'Node & Express',
@@ -21,11 +23,34 @@ const AVAILABLE_NODES = [
 ];
 
 export default function UploadContentPage() {
-  const [targetSession, setTargetSession] = useState('02');
+  const { authFetch, user, isAdmin } = useAuth();
+  const [sessions, setSessions] = useState([]);
+  const [targetSession, setTargetSession] = useState('');
   const [contentType, setContentType] = useState('material');
   const [selectedNodes, setSelectedNodes] = useState(['Node & Express', 'REST APIs']);
   const [file, setFile] = useState(null);
-  const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [uploadResult, setUploadResult] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    authFetch('/api/sessions')
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then((data) => {
+        const list = data.sessions || [];
+        setSessions(list);
+        if (list.length > 0) setTargetSession(list[0]._id);
+      })
+      .catch(() => {
+        const fallback = mockSessions.map((s) => ({
+          _id: s.id,
+          sessionNumber: s.number,
+          title: s.title,
+        }));
+        setSessions(fallback);
+        if (fallback.length > 0) setTargetSession(fallback[0]._id);
+      });
+  }, [authFetch]);
 
   const toggleNode = (node) => {
     setSelectedNodes((prev) =>
@@ -33,9 +58,42 @@ export default function UploadContentPage() {
     );
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSubmitted(true);
+    setErrorMsg('');
+    setUploadResult(null);
+
+    if (!file) {
+      setErrorMsg('Please select a file to upload.');
+      return;
+    }
+    if (!targetSession) {
+      setErrorMsg('Please select a target session.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('sessionId', targetSession);
+      formData.append('contentType', contentType);
+      formData.append('nodes', JSON.stringify(selectedNodes));
+
+      const res = await authFetch('/api/materials', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Upload failed');
+
+      setUploadResult(data.data);
+      setFile(null);
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -45,7 +103,7 @@ export default function UploadContentPage() {
           <div className="flex items-center gap-2 font-mono text-[13px] text-text-muted uppercase">
             <span>CURRICULUM_UPLOAD</span>
             <span className="text-locked">/</span>
-            <span>TEAM_LEAD</span>
+            <span>{user?.role?.toUpperCase() || 'TEAM_LEAD'}</span>
           </div>
           <h1 className="text-[28px] font-semibold text-text-primary tracking-tight">
             Upload Session Material
@@ -57,12 +115,14 @@ export default function UploadContentPage() {
         </div>
 
         <div className="bg-surface border border-border p-6 md:p-10 flex flex-col gap-6">
-          <div className="bg-background border border-amber px-4 py-3.5 flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber shrink-0 mt-0.5" />
-            <p className="text-[14px] text-amber">
-              Team Lead uploads require Admin approval via Gmail before appearing to members.
-            </p>
-          </div>
+          {!isAdmin && (
+            <div className="bg-background border border-amber px-4 py-3.5 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber shrink-0 mt-0.5" />
+              <p className="text-[14px] text-amber">
+                Team Lead uploads require Admin approval via Gmail before appearing to members.
+              </p>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-6">
             {/* Target Session */}
@@ -77,12 +137,11 @@ export default function UploadContentPage() {
                   onChange={(e) => setTargetSession(e.target.value)}
                   className="w-full appearance-none bg-background border border-border text-text-primary text-[14px] px-4 py-3 pr-10 focus:outline-none focus:border-primary transition-colors cursor-pointer"
                 >
-                  <option value="01">Session 01 — HTTP, DNS &amp; Backend Foundations</option>
-                  <option value="02">Session 02 — Node &amp; Express</option>
-                  <option value="03">Session 03 — REST APIs &amp; Middleware</option>
-                  <option value="04">Session 04 — PostgreSQL &amp; Relational Modeling</option>
-                  <option value="05">Session 05 — Authentication, JWT &amp; Sessions</option>
-                  <option value="06">Session 06 — Caching with Redis</option>
+                  {sessions.map((s) => (
+                    <option key={s._id} value={s._id}>
+                      Session {String(s.sessionNumber).padStart(2, '0')} — {s.title}
+                    </option>
+                  ))}
                 </select>
                 <ChevronDown className="w-5 h-5 text-text-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
@@ -94,7 +153,10 @@ export default function UploadContentPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <button
                   type="button"
-                  onClick={() => setContentType('material')}
+                  onClick={() => {
+                    setContentType('material');
+                    setFile(null);
+                  }}
                   className={`text-left p-4 border flex flex-col gap-1 transition-colors ${
                     contentType === 'material'
                       ? 'bg-surface-high border-primary'
@@ -118,7 +180,10 @@ export default function UploadContentPage() {
 
                 <button
                   type="button"
-                  onClick={() => setContentType('interactive')}
+                  onClick={() => {
+                    setContentType('interactive');
+                    setFile(null);
+                  }}
                   className={`text-left p-4 border flex flex-col gap-1 transition-colors ${
                     contentType === 'interactive'
                       ? 'bg-surface-high border-primary'
@@ -201,25 +266,42 @@ export default function UploadContentPage() {
               </label>
             </div>
 
+            {errorMsg && (
+              <div className="bg-background border border-amber px-4 py-3 text-[13px] text-amber">
+                {errorMsg}
+              </div>
+            )}
+
             {/* Submit */}
             <div className="pt-2 flex flex-col gap-4">
               <button
                 type="submit"
-                className="w-full bg-primary text-on-primary hover:bg-primary-hover text-[13px] font-medium py-3 px-6 transition-colors flex items-center justify-center gap-2"
+                disabled={submitting}
+                className="w-full bg-primary text-on-primary hover:bg-primary-hover text-[13px] font-medium py-3 px-6 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                <span>Submit for Approval</span>
+                <span>
+                  {submitting
+                    ? 'Uploading...'
+                    : isAdmin
+                      ? 'Publish Material'
+                      : 'Submit for Approval'}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
-              {submitted && (
+              {uploadResult && (
                 <div className="bg-background border border-emerald px-4 py-3.5 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald shrink-0" />
                     <span className="text-[14px] text-emerald">
-                      Upload queued. Admin notification dispatched via Gmail.
+                      {uploadResult.status === 'approved'
+                        ? 'Material approved & published immediately.'
+                        : 'Upload queued. Admin notification dispatched via Gmail.'}
                     </span>
                   </div>
-                  <span className="font-mono text-[13px] text-emerald">PENDING</span>
+                  <span className="font-mono text-[13px] text-emerald uppercase">
+                    {uploadResult.status}
+                  </span>
                 </div>
               )}
             </div>
