@@ -7,7 +7,20 @@ const Session = require('../models/Session');
 const getSessions = async (req, res, next) => {
   try {
     const sessions = await Session.find().sort({ sessionNumber: 1 });
-    return res.json({ sessions });
+    const userUnlocked = req.user.unlockedSessions || [];
+    const isAdmin = req.user.role === 'admin';
+
+    const mapped = sessions.map((s) => {
+      const obj = s.toObject();
+      return {
+        ...obj,
+        globalUnlocked: obj.isUnlocked,
+        individuallyUnlocked: userUnlocked.includes(obj.sessionNumber),
+        isUnlocked: isAdmin || obj.isUnlocked || userUnlocked.includes(obj.sessionNumber),
+      };
+    });
+
+    return res.json({ sessions: mapped });
   } catch (err) {
     next(err);
   }
@@ -15,14 +28,25 @@ const getSessions = async (req, res, next) => {
 
 /**
  * GET /api/sessions/:id
- * Returns a single session. Returns 403 if locked and user is not admin.
+ * Returns a single session (supports Mongo _id or numeric sessionNumber).
+ * Returns 403 if locked for the requesting user.
  */
 const getSession = async (req, res, next) => {
   try {
-    const session = await Session.findById(req.params.id);
+    const idParam = req.params.id;
+    const session = /^\d+$/.test(idParam)
+      ? await Session.findOne({ sessionNumber: Number(idParam) })
+      : await Session.findById(idParam);
+
     if (!session) return res.status(404).json({ message: 'Session not found' });
 
-    if (!session.isUnlocked && req.user.role === 'member') {
+    const userUnlocked = req.user.unlockedSessions || [];
+    const hasAccess =
+      req.user.role === 'admin' ||
+      session.isUnlocked ||
+      userUnlocked.includes(session.sessionNumber);
+
+    if (!hasAccess) {
       return res.status(403).json({ message: 'Session is locked' });
     }
 

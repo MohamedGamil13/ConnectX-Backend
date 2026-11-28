@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Map, Terminal, ShieldCheck, Upload, LogOut, Menu, X } from 'lucide-react';
+import { Map, Terminal, ShieldCheck, CalendarCheck2, Upload, LogOut, Menu, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function DashboardLayout({ children }) {
@@ -45,7 +45,12 @@ export default function DashboardLayout({ children }) {
     { to: '/roadmap', label: 'Roadmap', icon: Map },
     { to: '/sessions', label: 'Sessions', icon: Terminal },
     ...(isAdminOrLead ? [{ to: '/upload', label: 'Upload', icon: Upload }] : []),
-    ...(isAdmin ? [{ to: '/admin/scores', label: 'Admin', icon: ShieldCheck }] : []),
+    ...(isAdmin
+      ? [
+          { to: '/admin/scores', label: 'Admin', icon: ShieldCheck },
+          { to: '/admin/attendance', label: 'Attendance', icon: CalendarCheck2 },
+        ]
+      : []),
   ];
 
   return (

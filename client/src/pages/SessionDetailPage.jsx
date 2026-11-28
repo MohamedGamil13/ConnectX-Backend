@@ -36,9 +36,11 @@ export default function SessionDetailPage() {
       }
       if (!sRes.ok) throw new Error('Session fetch failed');
       const sData = await sRes.json();
-      setSession(sData.session);
+      const loadedSession = sData.session;
+      setSession(loadedSession);
+      const realSessionId = loadedSession._id;
 
-      const mRes = await authFetch(`/api/materials?sessionId=${id}`);
+      const mRes = await authFetch(`/api/materials?sessionId=${realSessionId}`);
       if (mRes.ok) {
         const mData = await mRes.json();
         const all = mData.data || [];
@@ -47,14 +49,14 @@ export default function SessionDetailPage() {
         setInteractiveHtml(htmls[htmls.length - 1] || null);
       }
 
-      const subRes = await authFetch(`/api/tasks/${id}/my-submission`);
+      const subRes = await authFetch(`/api/tasks/${realSessionId}/my-submission`);
       if (subRes.ok) {
         const subData = await subRes.json();
         setMySubmission(subData.data);
       }
 
       if (isAdmin) {
-        const allSubRes = await authFetch(`/api/tasks/${id}/submissions`);
+        const allSubRes = await authFetch(`/api/tasks/${realSessionId}/submissions`);
         if (allSubRes.ok) {
           const allSubData = await allSubRes.json();
           const list = allSubData.data || [];
@@ -127,9 +129,10 @@ export default function SessionDetailPage() {
     setTaskMessage('');
 
     try {
+      const targetId = session?._id || id;
       const formData = new FormData();
       formData.append('file', file);
-      const res = await authFetch(`/api/tasks/${id}/submit`, {
+      const res = await authFetch(`/api/tasks/${targetId}/submit`, {
         method: 'POST',
         body: formData,
       });

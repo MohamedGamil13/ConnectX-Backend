@@ -11,6 +11,7 @@ const taskRoutes = require('./routes/taskRoutes');
 const submissionRoutes = require('./routes/submissionRoutes');
 const attendanceRoutes = require('./routes/attendanceRoutes');
 const scoreRoutes = require('./routes/scoreRoutes');
+const userRoutes = require('./routes/userRoutes');
 
 const app = express();
 
@@ -45,6 +46,7 @@ app.use('/api/tasks', taskRoutes);
 app.use('/api/submissions', submissionRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/scores', scoreRoutes);
+app.use('/api/users', userRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ message: `Route not found: ${req.originalUrl}` });

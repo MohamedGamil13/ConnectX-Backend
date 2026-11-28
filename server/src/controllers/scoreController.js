@@ -41,7 +41,7 @@ exports.getMyScores = async (req, res) => {
 exports.getAllScores = async (req, res) => {
   try {
     const users = await User.find()
-      .select('name email role highestAttendedSession scores')
+      .select('name email role highestAttendedSession unlockedSessions scores')
       .sort({ 'scores.total': -1, name: 1 });
 
     res.json({
@@ -52,6 +52,7 @@ exports.getAllScores = async (req, res) => {
         email: u.email,
         role: u.role,
         highestAttendedSession: u.highestAttendedSession || 0,
+        unlockedSessions: u.unlockedSessions || [],
         attendance: u.scores?.attendance || 0,
         tasks: u.scores?.tasks || 0,
         interactivity: u.scores?.interactivity || 0,

@@ -1,46 +1,53 @@
 const https = require('https');
 const http = require('http');
-const fs = require('fs');
-const path = require('path');
 const xlsx = require('xlsx');
 const User = require('../models/User');
 const Session = require('../models/Session');
 const Attendance = require('../models/Attendance');
 
-/**
- * Parse a workbook (from file or URL) into an array of row objects.
- * Expects columns: email (or Email), sessionNumber (or Session), attended (or Attended, 1/true/'yes')
- */
-function parseWorkbook(workbook) {
-  const sheetName = workbook.SheetNames[0];
-  const rows = xlsx.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: '' });
-  return rows;
+const IGNORED_NAME_MARKERS = [
+  'session date',
+  'present per session',
+  'total members',
+];
+
+function parseWorkbookRows(workbook) {
+  const sheetName = workbook.SheetNames.includes('Back-End')
+    ? 'Back-End'
+    : workbook.SheetNames[0];
+  return xlsx.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: '' });
 }
 
-function normaliseRow(row) {
-  // Accept flexible column names
-  const email =
-    (row.email || row.Email || row.EMAIL || '').toString().trim().toLowerCase();
-  const sessionNum = parseInt(
-    row.sessionNumber || row.session_number || row.Session || row.SESSION || 0,
-    10
-  );
-  const attendedRaw =
-    row.attended !== undefined
-      ? row.attended
-      : row.Attended !== undefined
-      ? row.Attended
-      : row.ATTENDED !== undefined
-      ? row.ATTENDED
-      : 1;
-  const attended =
-    attendedRaw === true ||
-    attendedRaw === 1 ||
-    String(attendedRaw).toLowerCase() === 'yes' ||
-    String(attendedRaw).toLowerCase() === 'true' ||
-    String(attendedRaw) === '1';
+function parseAttendedValue(raw) {
+  if (raw === undefined || raw === null) return null;
+  const str = String(raw).trim();
+  if (!str || str.toLowerCase() === 'nan' || str === '—' || str === '-') return null;
+  const lower = str.toLowerCase();
+  if (str === '✓' || lower === 'present' || lower === 'yes' || lower === 'true' || str === '1') {
+    return true;
+  }
+  if (str === '✗' || lower === 'absent' || lower === 'no' || lower === 'false' || str === '0') {
+    return false;
+  }
+  return null;
+}
 
-  return { email, sessionNum, attended };
+async function syncUserAttendanceStats(user, sessionMapById) {
+  const records = await Attendance.find({ userId: user._id, attended: true });
+  let highest = 0;
+  for (const rec of records) {
+    const sess = sessionMapById.get(String(rec.sessionId));
+    if (sess && sess.sessionNumber > highest) {
+      highest = sess.sessionNumber;
+    }
+  }
+  user.highestAttendedSession = highest;
+  user.scores.attendance = records.length * 10;
+  user.scores.total =
+    (user.scores.attendance || 0) +
+    (user.scores.tasks || 0) +
+    (user.scores.interactivity || 0);
+  await user.save();
 }
 
 // POST /api/attendance/import  (admin only)
@@ -50,10 +57,8 @@ exports.importAttendance = async (req, res) => {
     let workbook;
 
     if (req.file) {
-      // Parse uploaded file
       workbook = xlsx.readFile(req.file.path);
     } else if (req.body.sheetsUrl) {
-      // Fetch Google Sheets CSV export URL
       const url = req.body.sheetsUrl.trim();
       const rawData = await fetchUrl(url);
       workbook = xlsx.read(rawData, { type: 'buffer' });
@@ -63,67 +68,194 @@ exports.importAttendance = async (req, res) => {
         .json({ success: false, message: 'Provide a file or sheetsUrl' });
     }
 
-    const rows = parseWorkbook(workbook);
+    const rows = parseWorkbookRows(workbook);
     if (!rows.length) {
       return res.status(400).json({ success: false, message: 'Sheet is empty' });
     }
 
+    const [allUsers, allSessions] = await Promise.all([
+      User.find(),
+      Session.find(),
+    ]);
+
+    const userByEmail = new Map();
+    const userByName = new Map();
+    allUsers.forEach((u) => {
+      if (u.email) userByEmail.set(u.email.trim().toLowerCase(), u);
+      if (u.name) userByName.set(u.name.trim().toLowerCase(), u);
+    });
+
+    const sessionByNumber = new Map();
+    const sessionById = new Map();
+    allSessions.forEach((s) => {
+      sessionByNumber.set(s.sessionNumber, s);
+      sessionById.set(String(s._id), s);
+    });
+
+    // Detect if sheet uses wide matrix columns (Session 1, Session 2, ...)
+    const sampleKeys = Object.keys(rows[0] || {});
+    const sessionCols = sampleKeys
+      .map((key) => {
+        const m = key.trim().match(/^Session\s*(\d+)$/i);
+        return m ? { key, sessionNumber: Number(m[1]) } : null;
+      })
+      .filter(Boolean);
+
     const results = { imported: 0, skipped: 0, errors: [] };
+    const touchedUsers = new Map();
 
     for (const rawRow of rows) {
-      const { email, sessionNum, attended } = normaliseRow(rawRow);
-      if (!email || !sessionNum) {
+      const name = String(rawRow.Name || rawRow.name || rawRow.NAME || '').trim();
+      const email = String(rawRow.Email || rawRow.email || rawRow.EMAIL || '')
+        .trim()
+        .toLowerCase();
+
+      // Ignore metadata/summary rows in wide matrix sheets
+      if (sessionCols.length > 0) {
+        if (
+          !name ||
+          IGNORED_NAME_MARKERS.some((marker) => name.toLowerCase().includes(marker))
+        ) {
+          results.skipped++;
+          continue;
+        }
+      } else if (!email && !name) {
         results.skipped++;
         continue;
       }
 
-      const user = await User.findOne({ email });
+      const user = (email && userByEmail.get(email)) || (name && userByName.get(name.toLowerCase()));
       if (!user) {
-        results.errors.push(`No user found for email: ${email}`);
+        results.errors.push(`No user found for ${email || name}`);
         results.skipped++;
         continue;
       }
 
-      const session = await Session.findOne({ sessionNumber: sessionNum });
-      if (!session) {
-        results.errors.push(`No session found with sessionNumber: ${sessionNum}`);
-        results.skipped++;
-        continue;
-      }
+      if (sessionCols.length > 0) {
+        let rowHasUpdates = false;
+        for (const col of sessionCols) {
+          const parsed = parseAttendedValue(rawRow[col.key]);
+          if (parsed === null) continue; // Ignore blank / NaN cells
 
-      // Upsert attendance record
-      await Attendance.findOneAndUpdate(
-        { userId: user._id, sessionId: session._id },
-        { attended, importedBy: req.user._id },
-        { new: true, upsert: true }
-      );
+          const session = sessionByNumber.get(col.sessionNumber);
+          if (!session) continue;
 
-      if (attended) {
-        // Update highestAttendedSession
-        if (sessionNum > (user.highestAttendedSession || 0)) {
-          user.highestAttendedSession = sessionNum;
+          await Attendance.findOneAndUpdate(
+            { userId: user._id, sessionId: session._id },
+            { attended: parsed, importedBy: req.user._id },
+            { new: true, upsert: true }
+          );
+          rowHasUpdates = true;
         }
 
-        // Recalculate attendance score: 10 pts per attended session
-        const attendedCount = await Attendance.countDocuments({
-          userId: user._id,
-          attended: true,
-        });
-        user.scores.attendance = attendedCount * 10;
-        user.scores.total =
-          (user.scores.attendance || 0) +
-          (user.scores.tasks || 0) +
-          (user.scores.interactivity || 0);
+        if (rowHasUpdates) {
+          touchedUsers.set(String(user._id), user);
+          results.imported++;
+        } else {
+          results.skipped++;
+        }
+      } else {
+        // Fallback flat format: email, sessionNumber, attended
+        const sessionNum = parseInt(
+          rawRow.sessionNumber || rawRow.session_number || rawRow.Session || rawRow.SESSION || 0,
+          10
+        );
+        if (!sessionNum) {
+          results.skipped++;
+          continue;
+        }
+        const session = sessionByNumber.get(sessionNum);
+        if (!session) {
+          results.errors.push(`No session found with sessionNumber: ${sessionNum}`);
+          results.skipped++;
+          continue;
+        }
+        const parsed = parseAttendedValue(
+          rawRow.attended !== undefined
+            ? rawRow.attended
+            : rawRow.Attended !== undefined
+            ? rawRow.Attended
+            : 1
+        );
+        const attended = parsed === null ? true : parsed;
 
-        await user.save();
+        await Attendance.findOneAndUpdate(
+          { userId: user._id, sessionId: session._id },
+          { attended, importedBy: req.user._id },
+          { new: true, upsert: true }
+        );
+        touchedUsers.set(String(user._id), user);
+        results.imported++;
       }
+    }
 
-      results.imported++;
+    for (const user of touchedUsers.values()) {
+      await syncUserAttendanceStats(user, sessionById);
     }
 
     res.json({ success: true, data: results });
   } catch (err) {
     console.error(err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// GET /api/attendance/matrix  (admin only)
+exports.getAttendanceMatrix = async (req, res) => {
+  try {
+    const [sessions, members, records] = await Promise.all([
+      Session.find().sort({ sessionNumber: 1 }).select('sessionNumber title isUnlocked rootCategory'),
+      User.find({ role: { $in: ['member', 'team_lead'] } })
+        .sort({ name: 1 })
+        .select('name email role highestAttendedSession unlockedSessions scores'),
+      Attendance.find(),
+    ]);
+
+    const sessionNumById = new Map();
+    sessions.forEach((s) => sessionNumById.set(String(s._id), s.sessionNumber));
+
+    const recordsByUser = new Map();
+    records.forEach((rec) => {
+      const uid = String(rec.userId);
+      const sNum = sessionNumById.get(String(rec.sessionId));
+      if (!sNum) return;
+      if (!recordsByUser.has(uid)) recordsByUser.set(uid, {});
+      recordsByUser.get(uid)[sNum] = rec.attended;
+    });
+
+    const totalSessions = sessions.length || 13;
+    const matrixMembers = members.map((m) => {
+      const attendanceBySession = recordsByUser.get(String(m._id)) || {};
+      const values = Object.values(attendanceBySession);
+      const attendedCount = values.filter((v) => v === true).length;
+      const markedCount = values.length;
+      const attendancePercent =
+        markedCount > 0 ? Math.round((attendedCount / markedCount) * 100) : 0;
+
+      return {
+        _id: m._id,
+        name: m.name,
+        email: m.email,
+        role: m.role,
+        highestAttendedSession: m.highestAttendedSession || 0,
+        unlockedSessions: m.unlockedSessions || [],
+        scores: m.scores || { attendance: 0, tasks: 0, interactivity: 0, total: 0 },
+        attendanceBySession,
+        attendedCount,
+        markedCount,
+        totalSessions,
+        attendancePercent,
+      };
+    });
+
+    res.json({
+      success: true,
+      data: {
+        sessions,
+        members: matrixMembers,
+      },
+    });
+  } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
 };
