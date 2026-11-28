@@ -1,25 +1,34 @@
 import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Map, Terminal, ShieldCheck, LogOut, Menu, X } from 'lucide-react';
-import { mockCurrentUser } from '../data/mockData';
+import { useAuth } from '../context/AuthContext';
 
 export default function DashboardLayout({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
-  const user = mockCurrentUser;
+  const { user, logout, isAdmin } = useAuth();
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
+  const initials = user
+    ? user.name
+        .split(' ')
+        .map((p) => p[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
+    : 'CX';
+
+  const scores = user?.scores || { attendance: 0, tasks: 0, interactivity: 0, total: 0 };
 
   const navItems = [
     { to: '/roadmap', label: 'Roadmap', icon: Map },
     { to: '/sessions', label: 'Sessions', icon: Terminal },
-    { to: '/admin/scores', label: 'Admin', icon: ShieldCheck },
+    ...(isAdmin ? [{ to: '/admin/scores', label: 'Admin', icon: ShieldCheck }] : []),
   ];
-
-  const initials = user.name
-    .split(' ')
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
 
   return (
     <div className="min-h-screen bg-background text-text-primary">
@@ -81,7 +90,7 @@ export default function DashboardLayout({ children }) {
         <div className="p-4 border-t border-border">
           <button
             type="button"
-            onClick={() => navigate('/login')}
+            onClick={handleLogout}
             className="w-full flex items-center gap-3 px-4 py-2 text-[13px] font-medium text-text-muted hover:text-text-primary hover:bg-surface-high transition-colors"
           >
             <LogOut className="w-4 h-4" />
@@ -105,12 +114,14 @@ export default function DashboardLayout({ children }) {
 
           <div className="flex items-center gap-5">
             <div className="hidden md:flex items-center px-4 py-1.5 bg-surface border border-border font-mono text-[13px] font-semibold text-text-muted">
-              Total: {user.scores.total} pts | Attendance: {user.scores.attendance} | Tasks:{' '}
-              {user.scores.tasks} | Interactivity: {user.scores.interactivity}
+              Total: {scores.total} pts | Attendance: {scores.attendance} | Tasks:{' '}
+              {scores.tasks} | Interactivity: {scores.interactivity}
             </div>
 
             <div className="flex items-center gap-3">
-              <span className="text-[13px] font-medium text-text-primary">{user.name}</span>
+              <span className="text-[13px] font-medium text-text-primary">
+                {user?.name || 'Guest'}
+              </span>
               <div className="w-8 h-8 bg-surface border border-border flex items-center justify-center font-mono text-[12px] font-semibold text-primary">
                 {initials}
               </div>
